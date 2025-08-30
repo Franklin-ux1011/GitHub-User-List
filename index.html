@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="style.css">
+  <title>GitHub User Explorer</title>
+</head>
+<body>
+
+  <aside>
+    <input type="text" id="searchInput" placeholder="Search GitHub users...">
+    <ul id='users'></ul>
+    <button id="loadMoreBtn">Load More</button>
+  </aside>
+
+  <main id="userDetails">
+    <p>Select a user to see details</p>
+  </main>
+
+<script>
+let userContainer = document.getElementById('users');
+let loadMoreBtn = document.getElementById('loadMoreBtn');
+let searchInput = document.getElementById('searchInput');
+let userDetails = document.getElementById('userDetails');
+
+let since = 0;
+let perPage = 10;
+let currentQuery = "";
+
+
+async function loadUsers() {
+  try {
+    let url = `https://api.github.com/users?since=${since}&per_page=${perPage}`;
+    let res = await fetch(url);
+    if (!res.ok) throw new Error("Failed to load users");
+    let data = await res.json();
+    renderUsers(data);
+    since = data[data.length - 1].id;
+  } catch (err) {
+    showError(userContainer, err.message);
+  }
+}
+
+
+async function searchUsers(query) {
+  try {
+    let url = `https://api.github.com/search/users?q=${query}`;
+    let res = await fetch(url);
+    if (!res.ok) throw new Error("Search failed");
+    let data = await res.json();
+    renderUsers(data.items, true);
+  } catch (err) {
+    showError(userContainer, err.message);
+  }
+}
+
+function renderUsers(users, replace = false) {
+  if (replace) userContainer.innerHTML = "";
+  users.forEach((user, index) => {
+    let li = document.createElement('li');
+    li.innerHTML = `<img src="${user.avatar_url}" alt="${user.login}"><span>${user.login}</span>`;
+    li.addEventListener('click', () => loadUserDetails(user.login));
+    userContainer.appendChild(li);
+    setTimeout(() => li.classList.add('show'), index * 100);
+  });
+}
+
+
+async function loadUserDetails(username) {
+  try {
+    let res = await fetch(`https://api.github.com/users/${username}`);
+    if (!res.ok) throw new Error("Failed to load user details");
+    let u = await res.json();
+    userDetails.innerHTML = `
+      <div class="details">
+        <img src="${u.avatar_url}" alt="${u.login}">
+        <h2>${u.name || "No name"}</h2>
+        <p>@${u.login}</p>
+        <p>${u.bio || "No bio available"}</p>
+        <p><strong>Location:</strong> ${u.location || "N/A"}</p>
+        <p><strong>Company:</strong> ${u.company || "N/A"}</p>
+        <p><strong>Followers:</strong> ${u.followers} | <strong>Following:</strong> ${u.following}</p>
+        <p><strong>Public Repos:</strong> ${u.public_repos}</p>
+        <a href="${u.html_url}" target="_blank">Visit GitHub Profile</a>
+      </div>
+    `;
+  } catch (err) {
+    showError(userDetails, err.message);
+  }
+}
+
+
+function showError(container, message) {
+  container.innerHTML = `<p class="error">${message}</p>`;
+}
+
+
+let debounceTimer;
+searchInput.addEventListener('input', function() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    currentQuery = searchInput.value.trim();
+    if (currentQuery) {
+      searchUsers(currentQuery);
+    } else {
+      since = 0;
+      userContainer.innerHTML = "";
+      loadUsers();
+    }
+  }, 500);
+});
+
+loadMoreBtn.addEventListener('click', function() {
+  if (!currentQuery) loadUsers();
+});
+
+window.addEventListener('DOMContentLoaded', loadUsers);
+</script>
+
+</body>
+</html>
